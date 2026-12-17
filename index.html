@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <!-- ══════════════════════════════════════════════════════════
-     สารบัญไฟล์: Frakter Mobil (ถ่ายรูปกล่องพัสดุ → ส่งเข้า Excel) – V1.8 2026-12-17: ใบขนส่งสวีเดน (BBG ฯลฯ) ช่อง Godsavsändare/Godsmottagare + อ่านช่องนั้นซ้ำแบบตัดรูป (【M07d】) | V1.7 2026-11-23: แก้ชื่อประเทศที่ OCR อ่านผิด (Klna → Kina) ในชื่อลูกค้าใหม่ + ไม่เสนอบรรทัดที่เป็นแค่ชื่อประเทศ (fixCountry) | V1.6 2026-11-20: รูปที่ถ่ายตะแคง → OCR หมุนรูปเองแล้วเลือกแบบที่อ่านได้ดีที่สุด (ocr()) + ชื่อลูกค้า 2 คำติดกันที่มีแค่ลูกค้าเดียว (findCustomers) | V1.5 2026-11-13: ผู้ส่งที่ไม่อยู่ในรายชื่อ → เสนอชื่อจากช่อง Från เป็นลูกค้าใหม่, ชื่อเมืองไม่ใช้จับคู่, postnr จากช่องที่ถูกต้อง | V1.4 2026-11-10: เสนอชื่อลูกค้าจากชื่อในช่อง Från/Till ตามประเภท Ankomst/Avgång ไม่ใช้รหัสไปรษณีย์ (【M07c】) | V1.3 2026-10-29: UPS ต่างประเทศ ใช้เลข SHP# (GF…) แทนเลข 1Z (【M07b】) | V1.2: ดีไซน์ใหม่ + ปุ่ม Hjälp (【M11】)
+     สารบัญไฟล์: Frakter Mobil (ถ่ายรูปกล่องพัสดุ → ส่งเข้า Excel) – V1.9 2026-12-17: บอกสาเหตุเมื่อส่งไม่ได้ (รหัส HTTP จาก ntfy.sh) + ปุ่ม Testa sändning (【M09】) | V1.8 2026-12-17: ใบขนส่งสวีเดน (BBG ฯลฯ) ช่อง Godsavsändare/Godsmottagare + อ่านช่องนั้นซ้ำแบบตัดรูป (【M07d】) | V1.7 2026-11-23: แก้ชื่อประเทศที่ OCR อ่านผิด (Klna → Kina) ในชื่อลูกค้าใหม่ + ไม่เสนอบรรทัดที่เป็นแค่ชื่อประเทศ (fixCountry) | V1.6 2026-11-20: รูปที่ถ่ายตะแคง → OCR หมุนรูปเองแล้วเลือกแบบที่อ่านได้ดีที่สุด (ocr()) + ชื่อลูกค้า 2 คำติดกันที่มีแค่ลูกค้าเดียว (findCustomers) | V1.5 2026-11-13: ผู้ส่งที่ไม่อยู่ในรายชื่อ → เสนอชื่อจากช่อง Från เป็นลูกค้าใหม่, ชื่อเมืองไม่ใช้จับคู่, postnr จากช่องที่ถูกต้อง | V1.4 2026-11-10: เสนอชื่อลูกค้าจากชื่อในช่อง Från/Till ตามประเภท Ankomst/Avgång ไม่ใช้รหัสไปรษณีย์ (【M07c】) | V1.3 2026-10-29: UPS ต่างประเทศ ใช้เลข SHP# (GF…) แทนเลข 1Z (【M07b】) | V1.2: ดีไซน์ใหม่ + ปุ่ม Hjälp (【M11】)
      วิธีใช้: กด Ctrl+F แล้วพิมพ์ 【M07】 เพื่อกระโดดไปยังส่วนนั้น
 
        【M01】 CSS: ดีไซน์หน้ามือถือ (สี ปุ่ม โหมดมืด)
@@ -309,6 +309,8 @@ body:has(#sendBar:not(.hide)) .help-panel{bottom:calc(150px + env(safe-area-inse
 <div class="sheet" id="sheet"><div class="p">
   <h3>Inställningar</h3>
   <div class="kv" id="setInfo"></div>
+  <button class="btn" id="bTestSend">Testa sändning</button>
+  <div class="kv" id="testRes" style="display:none"></div>
   <button class="btn" id="bLists">Hämta kundlistan igen</button>
   <button class="btn" id="bClearOut">Rensa sparade rader ur listan</button>
   <button class="btn" id="bUnpair" style="color:var(--bad)">Koppla bort mobilen</button>
@@ -341,7 +343,8 @@ var Relay=(function(){
     var out=new Response(new Blob([u8]).stream().pipeThrough(cs));return new Uint8Array(await out.arrayBuffer())}
   async function publish(topic,body){
     var r=await fetch(HOST+'/'+topic+'?firebase=no',{method:'POST',body:body,cache:'no-store'});
-    if(!r.ok)throw Object.assign(new Error('Relay svarade '+r.status),{status:r.status});
+    if(!r.ok){var j=null;try{j=await r.json()}catch(e){}   // V1.9: ntfy svarar {code,error} – visas för användaren
+      throw Object.assign(new Error('Relay svarade '+r.status),{status:r.status,ntfy:j,retryAfter:+(r.headers.get('Retry-After')||0)})}
     return r.json();
   }
   async function poll(topic,since){
@@ -947,8 +950,18 @@ async function pushItem(item){
     await Relay.publish(S.pair.topic,await Relay.enc(S.key,{t:'e',id:item.id,rec:item.rec,newPost:item.newPost||'',ts:item.ts}));
     if(item.st==='send'||item.st==='err')item.st='sent';item.sentAt=Date.now();item.err='';
     toast('Skickad – datorn sparar i Excel');
-  }catch(e){item.st='err';item.err=navigator.onLine?'Kunde inte nå servern':'Ingen internetanslutning';}
+  }catch(e){item.st='err';item.err=sendErr(e);item.retryAt=e&&e.retryAfter?Date.now()+e.retryAfter*1000:0;}
   saveOut();renderOut();ensureAckStream();
+}
+/* V1.9 【M09】 orsak när sändningen misslyckas – visas på raden (med koden) så att felet kan spåras */
+function sendErr(e){
+  if(!navigator.onLine)return'Ingen internetanslutning';
+  var st=e&&e.status,j=(e&&e.ntfy)||{},c=j.code?' · '+j.code:'',t=String(j.error||'').slice(0,60);
+  if(!st)return'Kunde inte nå servern (nätverket stoppar ntfy.sh?)';
+  if(st===429)return'Servern: för många meddelanden från det här nätet ('+st+c+') – prova wifi';
+  if(st===403)return'Servern nekade nätet ('+st+c+') – prova wifi';
+  if(st===413)return'Servern: för stort meddelande ('+st+c+')';
+  return'Servern svarade '+st+c+(t?' – '+t:'');
 }
 function resetForm(){
   ['fCust','fInh','fSped','fFs','fPost'].forEach(function(id){$(id).value=''});
@@ -993,7 +1006,7 @@ function ensureAckStream(){
 }
 function resendStale(){
   S.out.forEach(function(o){
-    if(o.st==='err'&&/internet|servern/.test(o.err||''))pushItem(o);
+    if(o.st==='err'&&/internet|servern/i.test(o.err||'')&&!(o.retryAt&&Date.now()<o.retryAt))pushItem(o);
     else if((o.st==='sent'||o.st==='send')&&Date.now()-(o.sentAt||o.ts)>8*3600e3)pushItem(o);
   });
 }
@@ -1006,9 +1019,15 @@ async function ping(){try{await Relay.poll(S.pair.topic+'-a',String(Math.floor(D
 
 /* การตั้งค่า */
 $('bSet').onclick=function(){
-  $('setInfo').innerHTML='<span style="opacity:.7">Sidversion V1.8 (2026-12-17)</span><br>'+(S.key?('Kopplad · kanal <b>…'+esc(S.pair.topic.slice(-6))+'</b><br>Kundlista: '+(S.lists?S.lists.customers.length+' kunder, uppdaterad '+esc(new Date(S.lists.at).toLocaleString('sv-SE')):'saknas')):'Inte kopplad');
+  $('setInfo').innerHTML='<span style="opacity:.7">Sidversion V1.9 (2026-12-17)</span><br>'+(S.key?('Kopplad · kanal <b>…'+esc(S.pair.topic.slice(-6))+'</b><br>Kundlista: '+(S.lists?S.lists.customers.length+' kunder, uppdaterad '+esc(new Date(S.lists.at).toLocaleString('sv-SE')):'saknas')):'Inte kopplad');
   $('sheet').classList.add('on')};
 $('bSetClose').onclick=function(){$('sheet').classList.remove('on')};
+$('bTestSend').onclick=async function(){   // V1.9
+  var r=$('testRes');r.style.display='';if(!S.key){r.textContent='Mobilen är inte kopplad.';return}
+  r.textContent='Testar…';var t0=Date.now();
+  try{await Relay.publish(S.pair.topic+'-t',await Relay.enc(S.key,{t:'test',ts:t0}));r.textContent='✔ Sändning fungerar ('+(Date.now()-t0)+' ms) · '+(navigator.connection&&navigator.connection.type?navigator.connection.type:'')}
+  catch(e){r.textContent='✖ '+sendErr(e)}
+};
 $('sheet').onclick=function(e){if(e.target===$('sheet'))$('sheet').classList.remove('on')};
 $('bLists').onclick=function(){fetchLists(true)};
 $('bClearOut').onclick=function(){S.out=S.out.filter(function(o){return o.st!=='ok'});saveOut();renderOut();toast('Listan rensad')};
