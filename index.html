@@ -2,7 +2,7 @@
 <html lang="sv">
 <head>
 <!-- ══════════════════════════════════════════════════════════
-     สารบัญไฟล์: Frakter Mobil (ถ่ายรูปกล่องพัสดุ → ส่งเข้า Excel) – V1.9 2026-12-17: บอกสาเหตุเมื่อส่งไม่ได้ (รหัส HTTP จาก ntfy.sh) + ปุ่ม Testa sändning (【M09】) | V1.8 2026-12-17: ใบขนส่งสวีเดน (BBG ฯลฯ) ช่อง Godsavsändare/Godsmottagare + อ่านช่องนั้นซ้ำแบบตัดรูป (【M07d】) | V1.7 2026-11-23: แก้ชื่อประเทศที่ OCR อ่านผิด (Klna → Kina) ในชื่อลูกค้าใหม่ + ไม่เสนอบรรทัดที่เป็นแค่ชื่อประเทศ (fixCountry) | V1.6 2026-11-20: รูปที่ถ่ายตะแคง → OCR หมุนรูปเองแล้วเลือกแบบที่อ่านได้ดีที่สุด (ocr()) + ชื่อลูกค้า 2 คำติดกันที่มีแค่ลูกค้าเดียว (findCustomers) | V1.5 2026-11-13: ผู้ส่งที่ไม่อยู่ในรายชื่อ → เสนอชื่อจากช่อง Från เป็นลูกค้าใหม่, ชื่อเมืองไม่ใช้จับคู่, postnr จากช่องที่ถูกต้อง | V1.4 2026-11-10: เสนอชื่อลูกค้าจากชื่อในช่อง Från/Till ตามประเภท Ankomst/Avgång ไม่ใช้รหัสไปรษณีย์ (【M07c】) | V1.3 2026-10-29: UPS ต่างประเทศ ใช้เลข SHP# (GF…) แทนเลข 1Z (【M07b】) | V1.2: ดีไซน์ใหม่ + ปุ่ม Hjälp (【M11】)
+     สารบัญไฟล์: Frakter Mobil (ถ่ายรูปกล่องพัสดุ → ส่งเข้า Excel) – V1.10 2026-12-17: ส่งผ่านรีเลย์ของเราเอง (Cloudflare Worker) เพราะ ntfy.sh ไม่รับการส่งจากหน้าเว็บแล้ว (【M04】【M05】) | V1.9 2026-12-17: บอกสาเหตุเมื่อส่งไม่ได้ (รหัส HTTP จาก ntfy.sh) + ปุ่ม Testa sändning (【M09】) | V1.8 2026-12-17: ใบขนส่งสวีเดน (BBG ฯลฯ) ช่อง Godsavsändare/Godsmottagare + อ่านช่องนั้นซ้ำแบบตัดรูป (【M07d】) | V1.7 2026-11-23: แก้ชื่อประเทศที่ OCR อ่านผิด (Klna → Kina) ในชื่อลูกค้าใหม่ + ไม่เสนอบรรทัดที่เป็นแค่ชื่อประเทศ (fixCountry) | V1.6 2026-11-20: รูปที่ถ่ายตะแคง → OCR หมุนรูปเองแล้วเลือกแบบที่อ่านได้ดีที่สุด (ocr()) + ชื่อลูกค้า 2 คำติดกันที่มีแค่ลูกค้าเดียว (findCustomers) | V1.5 2026-11-13: ผู้ส่งที่ไม่อยู่ในรายชื่อ → เสนอชื่อจากช่อง Från เป็นลูกค้าใหม่, ชื่อเมืองไม่ใช้จับคู่, postnr จากช่องที่ถูกต้อง | V1.4 2026-11-10: เสนอชื่อลูกค้าจากชื่อในช่อง Från/Till ตามประเภท Ankomst/Avgång ไม่ใช้รหัสไปรษณีย์ (【M07c】) | V1.3 2026-10-29: UPS ต่างประเทศ ใช้เลข SHP# (GF…) แทนเลข 1Z (【M07b】) | V1.2: ดีไซน์ใหม่ + ปุ่ม Hjälp (【M11】)
      วิธีใช้: กด Ctrl+F แล้วพิมพ์ 【M07】 เพื่อกระโดดไปยังส่วนนั้น
 
        【M01】 CSS: ดีไซน์หน้ามือถือ (สี ปุ่ม โหมดมืด)
@@ -309,6 +309,8 @@ body:has(#sendBar:not(.hide)) .help-panel{bottom:calc(150px + env(safe-area-inse
 <div class="sheet" id="sheet"><div class="p">
   <h3>Inställningar</h3>
   <div class="kv" id="setInfo"></div>
+  <label for="fPub" style="font-size:13px;font-weight:600">Relä för sändning</label>
+  <input id="fPub" placeholder="Kommer från datorn" autocomplete="off" style="margin-bottom:8px">
   <button class="btn" id="bTestSend">Testa sändning</button>
   <div class="kv" id="testRes" style="display:none"></div>
   <button class="btn" id="bLists">Hämta kundlistan igen</button>
@@ -325,7 +327,7 @@ body:has(#sendBar:not(.hide)) .help-panel{bottom:calc(150px + env(safe-area-inse
 //   *** โค้ดส่วนนี้ต้องเหมือนกับ 【ส่วน 16】 ในแอป PC ***
 // ══════════════════════════════════════════════════════════
 var Relay=(function(){
-  var HOST='https://ntfy.sh';
+  var HOST='https://ntfy.sh',PUB='';   // V1.10: PUB = eget relä för SÄNDNING (ntfy.sh tar inte emot från webbsidor)
   function b64u(u8){var s='';for(var i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
   function ub64u(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
   function parseCode(txt){
@@ -342,7 +344,7 @@ var Relay=(function(){
   async function gz(u8,inv){if(typeof CompressionStream==='undefined')return null;var cs=inv?new DecompressionStream('gzip'):new CompressionStream('gzip');
     var out=new Response(new Blob([u8]).stream().pipeThrough(cs));return new Uint8Array(await out.arrayBuffer())}
   async function publish(topic,body){
-    var r=await fetch(HOST+'/'+topic+'?firebase=no',{method:'POST',body:body,cache:'no-store'});
+    var r=await fetch(PUB?PUB+'/'+topic:HOST+'/'+topic+'?firebase=no',{method:'POST',body:body,cache:'no-store'});
     if(!r.ok){var j=null;try{j=await r.json()}catch(e){}   // V1.9: ntfy svarar {code,error} – visas för användaren
       throw Object.assign(new Error('Relay svarade '+r.status),{status:r.status,ntfy:j,retryAfter:+(r.headers.get('Retry-After')||0)})}
     return r.json();
@@ -381,7 +383,8 @@ var Relay=(function(){
     })();
     return {stop:function(){stopped=true;try{ctrl&&ctrl.abort()}catch(e){}}};
   }
-  return {HOST:HOST,b64u:b64u,ub64u:ub64u,parseCode:parseCode,newCode:newCode,key:key,encBytes:encBytes,decBytes:decBytes,enc:enc,dec:dec,gz:gz,publish:publish,poll:poll,stream:stream};
+  function setPub(u){PUB=String(u||'').trim().replace(/\/+$/,'')}
+  return {setPub:setPub,getPub:function(){return PUB},HOST:HOST,b64u:b64u,ub64u:ub64u,parseCode:parseCode,newCode:newCode,key:key,encBytes:encBytes,decBytes:decBytes,enc:enc,dec:dec,gz:gz,publish:publish,poll:poll,stream:stream};
 })();
 
 (function(){
@@ -402,8 +405,10 @@ var IC={
 $('bSet').innerHTML=IC.gear;$('bCam').innerHTML=IC.cam+'<span>Fota fraktsedel</span>';$('bPick').innerHTML=IC.img;$('pairIc').innerHTML=IC.link;
 $('bSend').innerHTML=IC.send+'<span>Skicka till Excel</span>';
 
+var PUB_DEFAULT='';   // V1.10: kan fyllas i när reläet finns – annars kommer adressen från datorn
 var LS={get:function(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
         set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+Relay.setPub(LS.get('fm.pubMan','')||LS.get('fm.pub','')||PUB_DEFAULT);
 var S={pair:null,key:null,lists:LS.get('fm.lists',null),out:LS.get('fm.out',[]),type:'in',ai:null,ackStream:null,online:false,ocrWorker:null,shotId:0};
 var OWN=/forsheda|st[aå]lverktyg|^fsv$/i;
 
@@ -439,6 +444,7 @@ async function fetchLists(manual){
     var bytes=await Relay.decBytes(S.key,Relay.ub64u(best.parts.join('')));
     if(best.z)bytes=await Relay.gz(bytes,true);
     var L=JSON.parse(new TextDecoder().decode(bytes));
+    if(L.pub&&L.pub!==LS.get('fm.pub','')){LS.set('fm.pub',L.pub);if(!LS.get('fm.pubMan',''))Relay.setPub(L.pub)}   // V1.10 reläadress från datorn
     S.lists={at:L.at,signs:uniq(L.signs),speditors:uniq(L.speditors),customers:(L.customers||[]).map(function(c){return{name:c[0],postnr:c[1]||''}})};
     LS.set('fm.lists',S.lists);renderListNote();renderStatic();
     if(manual)toast('Kundlistan uppdaterad ('+S.lists.customers.length+' kunder)');
@@ -957,7 +963,7 @@ async function pushItem(item){
 function sendErr(e){
   if(!navigator.onLine)return'Ingen internetanslutning';
   var st=e&&e.status,j=(e&&e.ntfy)||{},c=j.code?' · '+j.code:'',t=String(j.error||'').slice(0,60);
-  if(!st)return'Kunde inte nå servern (nätverket stoppar ntfy.sh?)';
+  if(!st)return Relay.getPub()?'Kunde inte nå reläet – kontrollera adressen i Inställningar':'ntfy.sh tar inte emot från webbsidor – relä saknas (Inställningar)';
   if(st===429)return'Servern: för många meddelanden från det här nätet ('+st+c+') – prova wifi';
   if(st===403)return'Servern nekade nätet ('+st+c+') – prova wifi';
   if(st===413)return'Servern: för stort meddelande ('+st+c+')';
@@ -1006,7 +1012,7 @@ function ensureAckStream(){
 }
 function resendStale(){
   S.out.forEach(function(o){
-    if(o.st==='err'&&/internet|servern/i.test(o.err||'')&&!(o.retryAt&&Date.now()<o.retryAt))pushItem(o);
+    if(o.st==='err'&&/internet|servern|relä/i.test(o.err||'')&&!(o.retryAt&&Date.now()<o.retryAt))pushItem(o);
     else if((o.st==='sent'||o.st==='send')&&Date.now()-(o.sentAt||o.ts)>8*3600e3)pushItem(o);
   });
 }
@@ -1019,9 +1025,12 @@ async function ping(){try{await Relay.poll(S.pair.topic+'-a',String(Math.floor(D
 
 /* การตั้งค่า */
 $('bSet').onclick=function(){
-  $('setInfo').innerHTML='<span style="opacity:.7">Sidversion V1.9 (2026-12-17)</span><br>'+(S.key?('Kopplad · kanal <b>…'+esc(S.pair.topic.slice(-6))+'</b><br>Kundlista: '+(S.lists?S.lists.customers.length+' kunder, uppdaterad '+esc(new Date(S.lists.at).toLocaleString('sv-SE')):'saknas')):'Inte kopplad');
-  $('sheet').classList.add('on')};
+  $('setInfo').innerHTML='<span style="opacity:.7">Sidversion V1.10 (2026-12-17)</span><br>'+(S.key?('Kopplad · kanal <b>…'+esc(S.pair.topic.slice(-6))+'</b><br>Kundlista: '+(S.lists?S.lists.customers.length+' kunder, uppdaterad '+esc(new Date(S.lists.at).toLocaleString('sv-SE')):'saknas')):'Inte kopplad');
+  $('fPub').value=LS.get('fm.pubMan','')||Relay.getPub();$('sheet').classList.add('on')};
 $('bSetClose').onclick=function(){$('sheet').classList.remove('on')};
+$('fPub').addEventListener('change',function(){var u=this.value.trim().replace(/\/+$/,'');   // V1.10
+  if(u&&!/^https:\/\/[^\s/]+\.[^\s/]+$/.test(u)){toast('Ange hela adressen (https://…)',true);return}
+  this.value=u||LS.get('fm.pub','');LS.set('fm.pubMan',u);Relay.setPub(u||LS.get('fm.pub','')||PUB_DEFAULT);toast(u?'Reläet sparat':'Använder reläet från datorn')});
 $('bTestSend').onclick=async function(){   // V1.9
   var r=$('testRes');r.style.display='';if(!S.key){r.textContent='Mobilen är inte kopplad.';return}
   r.textContent='Testar…';var t0=Date.now();
